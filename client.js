@@ -218,25 +218,36 @@ window.__ModuleLoader__.load({
       }, h(PictureIcon, {}), t('pill'))
     }
 
+    /**
+     * The settings namespace this row owns. A patch-inserted entry can surface
+     * under its row id or a prefixed form, so match either.
+     */
+    function namespaceOf(namespaces) {
+      if (!Array.isArray(namespaces)) return undefined
+      return namespaces.find(entry => entry.ns === NS)
+        ?? namespaces.find(entry => typeof entry.ns === 'string' && entry.ns.endsWith(`:${NS}`))
+    }
+
     /** Read the configured vision model from this plugin's own settings namespace. */
-    async function readCurrent(ctx) {
+    async function readCurrent(settings) {
       try {
-        const response = await ctx.remote.settings.describe()
-        const namespace = response.namespaces?.find(entry => entry.ns === NS)
+        const response = await settings.describe()
+        const namespace = namespaceOf(response.namespaces)
         const value = namespace?.value ?? {}
         return {
+          ns: namespace?.ns ?? NS,
           provider: typeof value.visionProvider === 'string' ? value.visionProvider : DEFAULT_PROVIDER,
           model: typeof value.visionModel === 'string' ? value.visionModel : DEFAULT_MODEL,
         }
       } catch (_failure) {
-        return { provider: DEFAULT_PROVIDER, model: DEFAULT_MODEL }
+        return { ns: NS, provider: DEFAULT_PROVIDER, model: DEFAULT_MODEL }
       }
     }
 
     /** Settings section: pick which configured model reads images. */
     function Section(props) {
       const t = typeof props?.t === 'function' ? props.t : fallbackText
-      const ctx = props.ctx
+      const settings = props.settings
       const [state, setState] = React.useState({ status: 'loading' })
       const [choice, setChoice] = React.useState({ provider: DEFAULT_PROVIDER, model: DEFAULT_MODEL })
       const [save, setSave] = React.useState({ status: 'idle' })
@@ -244,7 +255,7 @@ window.__ModuleLoader__.load({
       React.useEffect(() => {
         let live = true
         void (async () => {
-          const current = await readCurrent(ctx)
+          const current = await readCurrent(settings)
           if (!live) return
           setChoice(current)
           try {
@@ -259,7 +270,7 @@ window.__ModuleLoader__.load({
           }
         })()
         return () => { live = false }
-      }, [ctx])
+      }, [settings])
 
       const options = state.status === 'ready' ? state.catalogue.providers : []
       const known = options.some(provider => provider.id === choice.provider
@@ -267,7 +278,7 @@ window.__ModuleLoader__.load({
 
       const saveChoice = async () => {
         setSave({ status: 'saving' })
-        const result = await ctx.remote.settings.update(NS, {
+        const result = await settings.update(choice.ns ?? NS, {
           visionProvider: choice.provider,
           visionModel: choice.model,
         })
@@ -373,7 +384,7 @@ window.__ModuleLoader__.load({
           id: 'dsh-image',
           order: 32,
           label: () => t('nav'),
-          inject: () => ({ t, ctx }),
+          inject: () => ({ t, settings: ctx.remote.settings }),
         }, Section))
 
         ctx.effect(() => {
