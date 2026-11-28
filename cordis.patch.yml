@@ -1,0 +1,13 @@
+# dsh-image: upload images and let a text-only model read them.
+# The row owns the tool, the model catalogue route, and the vision model the
+# settings page writes. The browser half ships through dsh.client.
+- insert:
+    - id: image
+      name: dsh-image
+      config:
+        visionProvider: sensenova
+        visionModel: sensenova-6.8-flash
+        requestTimeoutMs: 120000
+        maxImageMb: 10
+        baseURL: https://token.sensenova.cn/v1
+        apiKeyEnv: SENSENOVA_API_KEY

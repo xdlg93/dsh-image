@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Image input",
+    "description": "Upload images in the composer even when the session model accepts text only: a toggle sends them as files, describe_image reads them with a configured vision model, and Settings picks which model that is.",
+    "detail": "docs/DETAIL.md"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "图片输入",
+    "description": "纯文本会话也能上传图片：输入框开关把图片按文件发送，describe_image 用配置的视觉模型读出内容，设置页可以选择用哪个模型。",
+    "detail": "docs/DETAIL.md"
+  }
+}
