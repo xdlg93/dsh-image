@@ -1,0 +1,55 @@
+{
+  "format": 1,
+  "title": {
+    "en": "dsh-image",
+    "zh": "dsh-image 图片输入"
+  },
+  "description": {
+    "en": "Plugins for DeepSeek Harness that give text-only session models working image input.",
+    "zh": "给 DeepSeek Harness 的纯文本会话模型补上图片输入能力。"
+  },
+  "plugins": [
+    {
+      "name": "dsh-image",
+      "title": {
+        "en": "Image input",
+        "zh": "图片输入"
+      },
+      "description": {
+        "en": "Upload images in the composer even when the session model accepts text only: a toggle sends them as files, describe_image reads them with a configured vision model, and Settings picks which model that is.",
+        "zh": "纯文本会话也能上传图片：输入框开关把图片按文件发送，describe_image 用配置的视觉模型读出内容，设置页可以选择用哪个模型。"
+      },
+      "icon": "icons/dsh-image.svg",
+      "author": "xdlg93",
+      "homepage": "https://github.com/xdlg93/dsh-image#readme",
+      "repository": {
+        "url": "https://github.com/xdlg93/dsh-image"
+      },
+      "metadata": {
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "image",
+          "vision",
+          "multimodal",
+          "ocr",
+          "sensenova"
+        ]
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1795877273,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xdlg93/dsh-image",
+            "commit": "58199701864c403f296f4783f213abd3825ce981"
+          },
+          "engines": {
+            "dsh": "^0.2.3-alpha.2"
+          }
+        }
+      ]
+    }
+  ]
+}
