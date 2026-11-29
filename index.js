@@ -169,7 +169,21 @@ function absolutePathOf(input, cwd) {
   return isAbsolute(path) ? path : resolve(cwd, path)
 }
 
-/** Newest image file under `root` within `maxDepth` levels, or undefined. */
+/** The depth tier a search stops descending past once it holds any image. */
+const SHALLOW_DEPTH = 1
+
+/**
+ * Newest image file under `root`, at most `maxDepth` levels down, or undefined.
+ *
+ * The walk keeps a depth tier next to the best hit: depth 0 is `root` itself and
+ * depth 1 is its first level. Depth outranks mtime by design, so an image in the
+ * shallow tier beats every deeper one whatever its mtime: a dependency checkout
+ * must never outrank the picture the user just put in the workspace. Below the
+ * shallow tier the same rule holds, which is a deliberate change from the
+ * two-pass form that ranked deeper files by mtime alone. Once the shallow tier
+ * holds an image the walk stops reading entries and enters no further directory.
+ * Within one tier the newest mtime wins and a tie keeps the first entry seen.
+ */
 async function newestWithin(root, maxDepth, signal) {
   let best
   const walk = async (directory, depth) => {
@@ -178,6 +192,7 @@ async function newestWithin(root, maxDepth, signal) {
     try { entries = await readdir(directory, { withFileTypes: true }) } catch (_failure) { return }
     for (const entry of entries) {
       if (signal.aborted) return
+      if (best !== undefined && best.depth <= SHALLOW_DEPTH) return
       const full = join(directory, entry.name)
       if (entry.isDirectory()) {
         if (SKIP_DIRECTORIES.has(entry.name) || entry.name.startsWith('.')) continue
@@ -187,7 +202,11 @@ async function newestWithin(root, maxDepth, signal) {
       if (!entry.isFile() || MEDIA_TYPES[extname(entry.name).toLowerCase()] === undefined) continue
       const info = await stat(full).catch(() => undefined)
       if (info === undefined) continue
-      if (best === undefined || info.mtimeMs > best.mtimeMs) best = { path: full, mtimeMs: info.mtimeMs }
+      if (best === undefined
+        || depth < best.depth
+        || (depth === best.depth && info.mtimeMs > best.mtimeMs)) {
+        best = { path: full, mtimeMs: info.mtimeMs, depth }
+      }
     }
   }
   await walk(root, 0)
@@ -200,7 +219,7 @@ async function newestWithin(root, maxDepth, signal) {
  * picture the user just put in the workspace.
  */
 async function findNewestImage(root, signal) {
-  return (await newestWithin(root, 1, signal)) ?? (await newestWithin(root, SEARCH_DEPTH, signal))
+  return newestWithin(root, SEARCH_DEPTH, signal)
 }
 
 /** Model ids one route lists, or an empty list when its key or endpoint is unavailable. */
