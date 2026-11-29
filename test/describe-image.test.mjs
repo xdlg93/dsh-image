@@ -737,6 +737,36 @@ test('the working directory wins over a deeper tree even when the deeper file is
   assert.equal(value.path, shallow)
 })
 
+test('below the shallow tier, depth still outranks mtime', async t => {
+  const original = process.env[KEY]
+  process.env[KEY] = 'test-key'
+  t.after(() => {
+    if (original === undefined) delete process.env[KEY]
+    else process.env[KEY] = original
+  })
+
+  const dir = await tempDir(t)
+  const shallowDir = join(dir, 'a', 'b')
+  const deepDir = join(dir, 'x', 'y', 'z')
+  await mkdir(shallowDir, { recursive: true })
+  await mkdir(deepDir, { recursive: true })
+  const shallower = join(shallowDir, 'two.png')
+  const deeper = join(deepDir, 'three.png')
+  await writeFile(shallower, PNG_BYTES)
+  await writeFile(deeper, PNG_BYTES)
+  // The deeper file is strictly newer, so only the depth rule can pick the
+  // shallower one. No image exists in the shallow tier, so this is the first
+  // tier where the two-pass form used to rank purely by mtime.
+  await utimes(shallower, new Date('2026-01-01T00:00:00Z'), new Date('2026-01-01T00:00:00Z'))
+  await utimes(deeper, new Date('2026-06-01T00:00:00Z'), new Date('2026-06-01T00:00:00Z'))
+
+  stubFetch(() => jsonResponse(completion('depth wins')), { t })
+  const { tool } = boot({ cwd: dir })
+  const value = await run(tool, {}, { cwd: dir })
+
+  assert.equal(value.path, shallower, 'depth must outrank mtime below the shallow tier too')
+})
+
 test('a dependency directory is not searched for images', async t => {
   const original = process.env[KEY]
   process.env[KEY] = 'test-key'
