@@ -4,6 +4,9 @@
   "private": true,
   "description": "Upload images in DSH and let a text-only model read them: a composer toggle that sends images as files, a describe_image tool, and a settings page that picks the vision model",
   "type": "module",
+  "scripts": {
+    "test": "node --test \"test/*.test.mjs\""
+  },
   "main": "index.js",
   "exports": {
     ".": "./index.js",
