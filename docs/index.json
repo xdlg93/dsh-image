@@ -38,6 +38,18 @@
       },
       "versions": [
         {
+          "version": "0.1.1",
+          "publishTimestamp": 1795929328,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/xdlg93/dsh-image",
+            "commit": "a1d8cc61ba65f6b6e2e9408a086fb66cfb139763"
+          },
+          "engines": {
+            "dsh": "^0.2.3-alpha.2"
+          }
+        },
+        {
           "version": "0.1.0",
           "publishTimestamp": 1795877760,
           "source": {
