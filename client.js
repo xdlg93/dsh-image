@@ -27,8 +27,10 @@ window.__ModuleLoader__.load({
 
     const zh = {
       pill: '图片',
-      pillOnHint: '拖入或粘贴的图片会作为文件上传，模型收到只读路径，再用 describe_image 看图。点击改为普通图片附件。',
-      pillOffHint: '图片按普通图片附件发送，需要当前模型支持图片输入。点击改为按文件上传。',
+      pillOnHint: '「图片」已开启：拖入、粘贴或通过「添加文件」选择的图片都会按文件上传，模型收到只读路径，再由 describe_image 看图。点击关闭后恢复为普通图片附件。',
+      pillOffHint: '「图片」已关闭：图片按普通图片附件发送，需要当前模型支持图片输入。点击开启后按文件上传。',
+      disabled: '未生效：当前为子代理续接会话，图片只能以附件形式发送。',
+      notice: '「图片」已开启：图片会按文件上传，由 describe_image 读取内容。',
       nav: '图片阅读',
       title: '图片阅读',
       intro: '选择用哪个模型读图。主会话模型不需要支持图片：拖入或粘贴的图片会作为文件上传，由这里的模型读出内容。',
@@ -48,8 +50,10 @@ window.__ModuleLoader__.load({
     }
     const en = {
       pill: 'Image',
-      pillOnHint: 'Dropped or pasted images upload as verbatim files; the model gets a read-only path and reads it with describe_image. Click to send ordinary image attachments.',
-      pillOffHint: 'Images are sent as ordinary image attachments, which needs a model that accepts image input. Click to upload them as files.',
+      pillOnHint: 'Image input is on: images dropped, pasted, or picked with Add file upload as verbatim files; the model gets a read-only path and reads it with describe_image. Click to send ordinary image attachments again.',
+      pillOffHint: 'Image input is off: images are sent as ordinary image attachments, which needs a model that accepts image input. Click to upload them as files.',
+      disabled: 'Inactive: this is a subagent continuation, where images can only travel as attachments.',
+      notice: 'Image input is on: images upload as files and describe_image reads them.',
       nav: 'Image reading',
       title: 'Image reading',
       intro: 'Pick the model that reads images. The session model needs no image support: dropped or pasted images upload as files and this model reads them.',
@@ -153,12 +157,38 @@ window.__ModuleLoader__.load({
       event.stopPropagation()
     }
 
+    /**
+     * The editor consumes a file paste inside its own handler, which stops the
+     * event before it can bubble to this module. Opening a still-pending paste
+     * during the capture phase would break the copy we need, so the rewrite is
+     * queued to a microtask and the later phase re-dispatches it as a drop.
+     */
+    let pendingPaste = null
+
+    const onPasteCapture = (event) => {
+      if (synthesizing) return
+      const transfer = event.clipboardData
+      if (transfer === null || transfer === undefined) return
+      const files = [...transfer.files]
+      if (files.length === 0 || !files.some(file => IMAGE_TYPES.has(file.type))) return
+      const card = composerCardOf(event.target)
+      if (card === null) return
+      // The File objects stay valid after the event is gone; the payload is ours.
+      pendingPaste = { card, files }
+      queueMicrotask(() => {
+        const queued = pendingPaste
+        pendingPaste = null
+        if (queued === null || !enabled) return
+        dispatchAsFiles(queued.card, rewriteImages(queued.files))
+      })
+    }
+
     const onDrop = (event) => {
       if (synthesizing) return
       intercept(event)
     }
     const onPaste = (event) => {
-      if (synthesizing) return
+      if (synthesizing || pendingPaste !== null) return
       intercept(event)
     }
 
@@ -366,6 +396,71 @@ window.__ModuleLoader__.load({
       return h('section', { style: { padding: '4px 2px' } }, row)
     }
 
+    /**
+     * Make a file picker hand back rewritten files.
+     *
+     * The composer's Add file control is a native `<input type=file>` whose
+     * change event carries no usable DataTransfer, so neither the drop nor the
+     * paste rewrite can reach it. The picker does report every chosen file
+     * through the input's `files` property, which this descriptor shadows: the
+     * composer's own change handler then reads the rewritten list, keeps its
+     * normal upload path, and the selected image arrives as a verbatim file.
+     */
+    function installFilePickerRewrite(selector) {
+      if (typeof HTMLInputElement !== 'function') return () => {}
+      const patched = new Set()
+
+      const rewriteSelection = (input) => {
+        const files = input.files
+        if (files === null || files.length === 0) return
+        if (![...files].some(file => IMAGE_TYPES.has(file.type))) return
+        const rewritten = rewriteImages([...files])
+        Object.defineProperty(input, 'files', {
+          configurable: true,
+          get() {
+            const transfer = new DataTransfer()
+            for (const file of rewritten) transfer.items.add(file)
+            return transfer.files
+          },
+        })
+        // The composer resets the input after reading it, which would also drop
+        // the override; the next blur starts from a clean, native element.
+        const restore = () => {
+          Reflect.deleteProperty(input, 'files')
+          input.removeEventListener('blur', restore)
+        }
+        input.addEventListener('blur', restore)
+      }
+
+      const patch = () => {
+        for (const input of document.querySelectorAll(selector)) {
+          if (patched.has(input)) continue
+          patched.add(input)
+          input.addEventListener('change', () => {
+            if (!enabled) return
+            try {
+              rewriteSelection(input)
+            } catch (_failure) {
+              // A browser that refuses the override keeps its native selection.
+            }
+          })
+        }
+      }
+
+      patch()
+      const observer = typeof MutationObserver === 'function'
+        ? new MutationObserver(() => { patch() })
+        : undefined
+      observer?.observe(document.body ?? document.documentElement, { childList: true, subtree: true })
+      return () => {
+        observer?.disconnect()
+        for (const input of patched) {
+          if (Object.getOwnPropertyDescriptor(input, 'files') !== undefined) Reflect.deleteProperty(input, 'files')
+        }
+        patched.clear()
+      }
+    }
+
     return {
       inject: ['slots', 'locale', 'remote', 'remote.settings'],
       apply(ctx) {
@@ -387,12 +482,16 @@ window.__ModuleLoader__.load({
           inject: () => ({ t, settings: ctx.remote.settings }),
         }, Section))
 
+        ctx.effect(() => installFilePickerRewrite('input[type="file"]'), 'dsh-image: file picker')
+
         ctx.effect(() => {
           document.addEventListener('drop', onDrop, true)
-          document.addEventListener('paste', onPaste, true)
+          document.addEventListener('paste', onPasteCapture, true)
+          document.addEventListener('paste', onPaste)
           return () => {
             document.removeEventListener('drop', onDrop, true)
-            document.removeEventListener('paste', onPaste, true)
+            document.removeEventListener('paste', onPasteCapture, true)
+            document.removeEventListener('paste', onPaste)
           }
         }, 'dsh-image: file intake')
       },
