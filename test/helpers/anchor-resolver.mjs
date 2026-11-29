@@ -19,7 +19,26 @@ import { existsSync, realpathSync } from 'node:fs'
 import { join, resolve as resolvePath, sep } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
-const ANCHOR = process.env.DSH_INSTALL_ANCHOR ?? '/home/xdl/DSH/deepseek-harness/apps/cli'
+/** The DSH CLI installation the plugin's bare imports resolve from. */
+const ANCHOR = process.env.DSH_INSTALL_ANCHOR ?? defaultAnchor()
+
+/**
+ * Locate the installed dsh CLI without a machine-specific constant.
+ *
+ * The checkout that hosts this repository usually sits beside the DSH
+ * installation, so a sibling `deepseek-harness/apps/cli` is the first guess and
+ * the grandparent one the second. `DSH_INSTALL_ANCHOR` always wins, and a
+ * candidate that supplies nothing fails loudly instead of resolving elsewhere.
+ * @returns Absolute path of the candidate CLI directory.
+ */
+function defaultAnchor() {
+  const here = resolvePath(import.meta.dirname, '..', '..', '..')
+  const candidates = [
+    join(here, '..', 'deepseek-harness', 'apps', 'cli'),
+    join(here, '..', '..', 'deepseek-harness', 'apps', 'cli'),
+  ]
+  return candidates.find(candidate => existsSync(join(candidate, 'package.json'))) ?? candidates[0]
+}
 
 /** Packages the plugin imports and the Host supplies. */
 const ANCHORED = new Set([

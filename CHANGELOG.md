@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0
+
+- Add a behaviour test suite for `describe_image` (36 cases) that loads the
+  plugin's real `index.js` through a fake Host context and a real cordis mount,
+  so path resolution, byte sniffing, size and type guards, credential order,
+  provider routing, the catalogue route, and mid-flight aborts are all covered.
+  `npm test` runs it; `test/` is not part of the published package.
+- Find the newest image in one depth-aware walk instead of two passes. **This
+  changes behaviour below the shallow tier:** depth now outranks mtime at every
+  level, so a depth-2 image beats a newer depth-3 one. A test pins the rule; the
+  comparator and that test must be reverted together.
+- The test harness no longer hard-codes one machine's DSH installation. It looks
+  for a sibling `deepseek-harness/apps/cli`, honours `DSH_INSTALL_ANCHOR`, and
+  fails loudly when neither supplies the packages instead of resolving
+  elsewhere.
+
 ## 0.1.1
 
 - Rewrite images chosen with the composer's **Add file** picker: the control is
